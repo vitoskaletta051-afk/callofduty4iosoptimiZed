@@ -24,16 +24,13 @@ jobs:
           mkdir -p ports/ios/app
           touch ports/ios/app/TouchControls.LICENSE
 
-          # 2. Восстанавливаем third-party/tiny-aes
-          if [ ! -f "third-party/tiny-aes/aes.c" ]; then
-            rm -rf third-party/tiny-aes
-            mkdir -p third-party
-            git clone --depth 1 https://github.com third-party/tiny-aes || true
-          fi
-          if [ ! -f "third-party/tiny-aes/aes.c" ]; then
-            mkdir -p third-party/tiny-aes
-            echo "void aes_dummy(void) {}" > third-party/tiny-aes/aes.c
-          fi
+          # 2. Качаем полный tiny-AES-c (с aes.h и aes.c)
+          rm -rf third-party/tiny-aes
+          mkdir -p third-party
+          git clone --depth 1 https://github.com third-party/tiny-aes
+
+          # 3. Понижаем минимальную версию iOS с 17.0 до 16.0 для поддержки iPhone 8
+          find ports -type f \( -name "*.txt" -o -name "*.sh" -o -name "*.pbxproj" -o -name "*.plist" \) -exec sed -i '' 's/17\.0/16.0/g' {} +
       - name: Install CMake
         run: brew install cmake || true
       - name: Build
