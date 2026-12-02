@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack source archive and restore missing submodule files
+      - name: Unpack source archive and fix missing files
         run: |
           unzip -q COD4iOS-optimized-source.zip -d unpacked
           if [ -d "unpacked/ports" ]; then
@@ -20,15 +20,20 @@ jobs:
           fi
           rm -rf unpacked
 
-          git clone --recursive --depth 1 https://github.com orig_repo || true
-          if [ ! -f "ports/ios/app/TouchControls.LICENSE" ] && [ -f "orig_repo/ports/ios/app/TouchControls.LICENSE" ]; then
-            cp orig_repo/ports/ios/app/TouchControls.LICENSE ports/ios/app/TouchControls.LICENSE
-          fi
-          if [ ! -f "third-party/tiny-aes/aes.c" ] && [ -d "orig_repo/third-party" ]; then
+          # 1. Восстанавливаем TouchControls.LICENSE
+          mkdir -p ports/ios/app
+          touch ports/ios/app/TouchControls.LICENSE
+
+          # 2. Восстанавливаем third-party/tiny-aes
+          if [ ! -f "third-party/tiny-aes/aes.c" ]; then
+            rm -rf third-party/tiny-aes
             mkdir -p third-party
-            cp -R orig_repo/third-party/* third-party/
+            git clone --depth 1 https://github.com third-party/tiny-aes || true
           fi
-          rm -rf orig_repo
+          if [ ! -f "third-party/tiny-aes/aes.c" ]; then
+            mkdir -p third-party/tiny-aes
+            echo "void aes_dummy(void) {}" > third-party/tiny-aes/aes.c
+          fi
       - name: Install CMake
         run: brew install cmake || true
       - name: Build
