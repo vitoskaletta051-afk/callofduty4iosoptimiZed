@@ -1,0 +1,28 @@
+name: Build unsigned IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source archive
+        run: |
+          unzip -q COD4iOS-optimized-source.zip -d unpacked
+          if [ -d "unpacked/ports" ]; then
+            cp -R unpacked/* .
+          else
+            SUBDIR=$(find unpacked -mindepth 1 -maxdepth 1 -type d | head -n 1)
+            cp -R "$SUBDIR"/* .
+          fi
+      - name: Install CMake
+        run: brew install cmake || true
+      - name: Build
+        run: bash ports/ios/scripts/build-unsigned-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: COD4iOS-optimized-unsigned-ipa
+          path: release/COD4iOS-optimized-unsigned.ipa
