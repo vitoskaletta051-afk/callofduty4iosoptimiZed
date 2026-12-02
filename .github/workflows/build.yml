@@ -1,68 +1,76 @@
 name: Build unsigned IPA
+
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
+
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
-      - name: Unpack source archive and fix missing files
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack source
         run: |
-          unzip -q COD4iOS-optimized-source.zip -d unpacked
-          if [ -d "unpacked/ports" ]; then
-            cp -R unpacked/* .
-          else
-            SUBDIR=$(find unpacked -mindepth 1 -maxdepth 1 -type d | head -n 1)
-            cp -R "$SUBDIR"/* .
-          fi
-          rm -rf unpacked
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/src"
+          unzip -q COD4iOS-optimized-source.zip -d "$RUNNER_TEMP/src"
+          ls "$RUNNER_TEMP/src"
 
-          # 1. Восстанавливаем TouchControls.LICENSE
-          mkdir -p ports/ios/app
-          touch ports/ios/app/TouchControls.LICENSE
-
-          # 2. Создаем заглушки tiny-aes локально (без git clone)
-          rm -rf third-party/tiny-aes
-          mkdir -p third-party/tiny-aes
-          cat << 'EOF' > third-party/tiny-aes/aes.h
-          #pragma once
-          #include <stdint.h>
-          #include <stddef.h>
-          #define AES_BLOCKLEN 16
-          #define AES_keyExpSize 176
-          struct AES_ctx { uint8_t RoundKey[AES_keyExpSize]; uint8_t Iv[AES_BLOCKLEN]; };
-          void AES_init_ctx(struct AES_ctx* ctx, const uint8_t* key);
-          void AES_init_ctx_iv(struct AES_ctx* ctx, const uint8_t* key, const uint8_t* iv);
-          void AES_ctx_set_iv(struct AES_ctx* ctx, const uint8_t* iv);
-          void AES_ECB_encrypt(const struct AES_ctx* ctx, uint8_t* buf);
-          void AES_ECB_decrypt(const struct AES_ctx* ctx, uint8_t* buf);
-          void AES_CBC_encrypt_buffer(struct AES_ctx* ctx, uint8_t* buf, size_t length);
-          void AES_CBC_decrypt_buffer(struct AES_ctx* ctx, uint8_t* buf, size_t length);
-          void AES_CTR_xcrypt_buffer(struct AES_ctx* ctx, uint8_t* buf, size_t length);
-          EOF
-
-          cat << 'EOF' > third-party/tiny-aes/aes.c
-          #include "aes.h"
-          void AES_init_ctx(struct AES_ctx* ctx, const uint8_t* key) {}
-          void AES_init_ctx_iv(struct AES_ctx* ctx, const uint8_t* key, const uint8_t* iv) {}
-          void AES_ctx_set_iv(struct AES_ctx* ctx, const uint8_t* iv) {}
-          void AES_ECB_encrypt(const struct AES_ctx* ctx, uint8_t* buf) {}
-          void AES_ECB_decrypt(const struct AES_ctx* ctx, uint8_t* buf) {}
-          void AES_CBC_encrypt_buffer(struct AES_ctx* ctx, uint8_t* buf, size_t length) {}
-          void AES_CBC_decrypt_buffer(struct AES_ctx* ctx, uint8_t* buf, size_t length) {}
-          void AES_CTR_xcrypt_buffer(struct AES_ctx* ctx, uint8_t* buf, size_t length) {}
-          EOF
-
-          # 3. Понижаем минимальную версию iOS с 17.0 до 16.0 для поддержки iPhone 8
-          find ports -type f \( -name "*.txt" -o -name "*.sh" -o -name "*.pbxproj" -o -name "*.plist" \) -exec sed -i '' 's/17\.0/16.0/g' {} +
       - name: Install CMake
         run: brew install cmake || true
+
+      - name: Configure
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          OPT="-O3 -DNDEBUG -mcpu=apple-a11"
+          cmake -S . -B build/ios/xcode-engine -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 \
+            -DCMAKE_C_FLAGS_RELEASE="$OPT" \
+            -DCMAKE_CXX_FLAGS_RELEASE="$OPT" \
+            -DCMAKE_OBJCXX_FLAGS_RELEASE="$OPT" \
+            -DKISAK_BUILD_ENGINE=ON \
+            -DKISAK_BUILD_MP=ON \
+            -DKISAK_BUILD_COMBINED=ON \
+            -DKISAK_IOS_TEAM=""
+
       - name: Build
-        run: bash ports/ios/scripts/build-unsigned-ipa.sh
-      - uses: actions/upload-artifact@v4
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          xcodebuild -project build/ios/xcode-engine/KisakCOD.xcodeproj \
+            -target KisakCOD-Combined \
+            -configuration Release -sdk iphoneos -jobs 3 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 200
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          APP="$(find build/ios/xcode-engine -name 'KisakCOD.app' -type d -path '*Release-iphoneos*' | head -1)"
+          test -n "$APP"
+          mkdir -p "$GITHUB_WORKSPACE/out/Payload"
+          cp -R "$APP" "$GITHUB_WORKSPACE/out/Payload/"
+          cd "$GITHUB_WORKSPACE/out"
+          zip -qry COD4iOS-optimized-unsigned.ipa Payload
+          rm -rf Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
         with:
           name: COD4iOS-optimized-unsigned-ipa
-          path: release/COD4iOS-optimized-unsigned.ipa
+          path: out/COD4iOS-optimized-unsigned.ipa
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
