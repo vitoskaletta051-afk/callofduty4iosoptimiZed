@@ -24,7 +24,7 @@ jobs:
           mkdir -p ports/ios/app
           touch ports/ios/app/TouchControls.LICENSE
 
-          # 2. Создаем рабочие заглушки tiny-aes без скачивания из сети
+          # 2. Создаем заглушки tiny-aes локально (без git clone)
           rm -rf third-party/tiny-aes
           mkdir -p third-party/tiny-aes
           cat << 'EOF' > third-party/tiny-aes/aes.h
