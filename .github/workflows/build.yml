@@ -25,9 +25,20 @@ jobs:
           cd "$RUNNER_TEMP/src"
           rm -rf third-party/tiny-aes
           git clone --depth 1 https://github.com/kokke/tiny-AES-c.git third-party/tiny-aes
-          ls third-party/tiny-aes
           test -f third-party/tiny-aes/aes.c
           test -f third-party/tiny-aes/aes.h
+
+      - name: Create missing TouchControls.LICENSE
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          if [ ! -f ports/ios/app/TouchControls.LICENSE ]; then
+            printf '%s\n' \
+              'Touch-control layout contributions from MC360-Recomp.' \
+              'The original license text was not included in this source release;' \
+              'see the upstream COD4iOS repository for the authoritative license.' \
+              > ports/ios/app/TouchControls.LICENSE
+          fi
 
       - name: Install CMake
         run: brew install cmake || true
