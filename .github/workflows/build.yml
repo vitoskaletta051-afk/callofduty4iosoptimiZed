@@ -18,7 +18,16 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/src"
           unzip -q COD4iOS-optimized-source.zip -d "$RUNNER_TEMP/src"
-          ls "$RUNNER_TEMP/src"
+
+      - name: Fetch tiny-AES-c (missing from the source release)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/src"
+          rm -rf third-party/tiny-aes
+          git clone --depth 1 https://github.com/kokke/tiny-AES-c.git third-party/tiny-aes
+          ls third-party/tiny-aes
+          test -f third-party/tiny-aes/aes.c
+          test -f third-party/tiny-aes/aes.h
 
       - name: Install CMake
         run: brew install cmake || true
