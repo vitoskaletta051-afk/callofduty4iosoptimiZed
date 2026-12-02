@@ -68,7 +68,7 @@ jobs:
             -target KisakCOD-Combined \
             -configuration Release -sdk iphoneos -jobs 3 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 200
+            build 2>&1 | tee "$RUNNER_TEMP/build.log"
 
       - name: Package IPA
         run: |
